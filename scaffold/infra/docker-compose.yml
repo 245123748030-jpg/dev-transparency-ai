@@ -1,0 +1,51 @@
+# Lucid local dev stack — reference for the target architecture.
+# Postgres (app DB + pgvector for agent memory), Redis (cache + queue),
+# the Node API, and the Python ML service.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: lucid
+      POSTGRES_PASSWORD: lucid
+      POSTGRES_DB: lucid
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../postgres/schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  api:
+    build: ../node-api
+    environment:
+      DATABASE_URL: postgres://lucid:lucid@postgres:5432/lucid
+      REDIS_URL: redis://redis:6379
+      # GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET / GITHUB_WEBHOOK_SECRET /
+      # JWT_PRIVATE_KEY / JWT_PUBLIC_KEY / SECRETS_MASTER_KEY come from env.
+    ports: ["4000:4000"]
+    depends_on: [postgres, redis]
+
+  ml:
+    build: ../python-ml
+    environment:
+      DATABASE_URL: postgres://lucid:lucid@postgres:5432/lucid
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+    ports: ["8000:8000"]
+    depends_on: [postgres, redis]
+
+  # Optional: local model registry + S3-compatible artifact store
+  # (uncomment when model training begins)
+  # mlflow:
+  #   image: ghcr.io/mlflow/mlflow
+  #   command: mlflow server --host 0.0.0.0 --backend-store-uri postgresql://lucid:lucid@postgres:5432/mlflow --default-artifact-root s3://lucid-models
+  #   ports: ["5000:5000"]
+  # minio:
+  #   image: minio/minio
+  #   command: server /data --console-address ":9001"
+  #   ports: ["9000:9000", "9001:9001"]
+
+volumes:
+  pgdata:

@@ -1,0 +1,51 @@
+# Kong declarative config (declarative_config: /kong.yml) — edge gateway.
+# Verifies RS256 JWTs at the edge, rate-limits costly endpoints, and routes
+# /api/* to the Node service and /ml/* to the FastAPI service.
+_format_version: "3.0"
+
+services:
+  - name: api
+    url: http://api:4000
+    routes:
+      - name: api-route
+        paths: ["/api"]
+        strip_path: true
+
+  - name: ml
+    url: http://ml:8000
+    routes:
+      - name: ml-route
+        paths: ["/ml"]
+        strip_path: true
+
+plugins:
+  # Every request must carry a valid RS256 session JWT (public key verify).
+  - name: jwt
+    service: api
+    config:
+      key_claim_name: kid
+      claims_to_verify: ["exp", "nbf"]
+      secret_is_base64: false
+      run_on_preflight: true
+
+  # Costly endpoints: ML inference and agent runs get strict rate limits.
+  - name: rate-limiting
+    service: ml
+    config:
+      minute: 60
+      policy: redis
+      redis_host: redis
+
+  - name: rate-limiting
+    service: api
+    config:
+      minute: 600
+      policy: redis
+      redis_host: redis
+
+  # Global CORS for the web app.
+  - name: cors
+    config:
+      origins: ["https://app.devtransparency.ai"]
+      methods: ["GET", "POST", "OPTIONS"]
+      headers: ["Authorization", "Content-Type", "X-Hub-Signature-256"]

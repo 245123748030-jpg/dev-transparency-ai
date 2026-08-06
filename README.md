@@ -1,3 +1,19 @@
+# Dev Transparency AI (Lucid)
+
+**GitHub activity, explained in plain English.** Dev Transparency AI watches a
+team's commits, pull requests, and file changes, then distills them into
+plain-English digests and explained activity — so clients and founders see
+progress without asking a developer.
+
+- **v1 (this repo, working):** React + Convex web app — landing page, auth,
+  and a client dashboard (Overview, Activity feed, Repositories) seeded with
+  a clearly-labeled sample workspace. No real GitHub credentials are needed.
+- **Target architecture:** see `docs/architecture.md` and the `scaffold/`
+  directory (LangGraph agents, Postgres schema, Node API security stubs,
+  FastAPI ML service, infra) for the full-platform shape.
+
+---
+
 ## Overview
 
 This project uses the following tech stack:

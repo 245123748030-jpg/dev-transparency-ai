@@ -9,18 +9,15 @@ import { WeeklySummaryCard } from "@/components/WeeklySummaryCard";
 import { CommitChart, type WeekPoint } from "@/components/CommitChart";
 import { EventCard, type ActivityEvent } from "@/components/EventCard";
 import { diffLabel, formatNumber, pluralize, shortDate } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import {
+  computeProjectInsights,
+  startOfWeekUtc,
+  type ProjectInsights,
+} from "@/lib/insights";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** Monday 00:00 UTC of the week containing `ts` — matches the seed data. */
-function startOfWeekUtc(ts: number): number {
-  const d = new Date(ts);
-  const day = (d.getUTCDay() + 6) % 7;
-  d.setUTCDate(d.getUTCDate() - day);
-  d.setUTCHours(0, 0, 0, 0);
-  return d.getTime();
-}
 
 export default function Dashboard() {
   const projects = useQuery(api.projects.list);
@@ -46,6 +43,24 @@ export default function Dashboard() {
     },
     [projects],
   );
+
+  // Deterministic health / delay / anomaly signals per repository.
+  const projectInsights = useMemo(() => {
+    const map = new Map<string, ProjectInsights>();
+    if (projects === undefined || commits === undefined || prs === undefined) {
+      return map;
+    }
+    for (const project of projects) {
+      map.set(
+        project._id,
+        computeProjectInsights({
+          commits: commits.filter((c) => c.projectId === project._id),
+          prs: prs.filter((p) => p.projectId === project._id),
+        }),
+      );
+    }
+    return map;
+  }, [projects, commits, prs]);
 
   const { weekly, stats7d, recentEvents, featured } = useMemo(() => {
     const now = Date.now();
@@ -281,29 +296,47 @@ export default function Dashboard() {
 
       {/* Repos summary strip */}
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
-        {(projects ?? []).map((project) => (
-          <div
-            key={project._id}
-            className="flex items-center justify-between gap-4 border-2 border-foreground/15 bg-card px-5 py-4"
-          >
-            <div className="min-w-0">
-              <p className="truncate font-mono text-sm font-bold">
-                {project.owner}/{project.name}
-              </p>
-              <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                {pluralize(project.commitCount, "commit")} ·{" "}
-                {pluralize(project.prMergedCount, "PR")} ·{" "}
-                {diffLabel(project.additions, project.deletions)}
-              </p>
-            </div>
+        {(projects ?? []).map((project) => {
+          const insights = projectInsights.get(project._id);
+          const healthTone =
+            insights && insights.healthScore < 55
+              ? "bg-chart-4"
+              : insights && insights.healthScore < 75
+                ? "bg-chart-2"
+                : "bg-primary";
+          return (
             <Link
-              to="/dashboard/projects"
-              className="shrink-0 border-2 border-foreground/20 px-3 py-1.5 font-mono text-[11px] font-medium text-foreground transition-colors hover:border-foreground hover:bg-accent"
+              key={project._id}
+              to={`/dashboard/projects/${project._id}`}
+              className="group flex items-center justify-between gap-4 border-2 border-foreground/15 bg-card px-5 py-4 shadow-hard-sm transition-colors hover:border-foreground/40"
             >
-              Repo →
+              <div className="min-w-0">
+                <p className="truncate font-mono text-sm font-bold">
+                  {project.owner}/{project.name}
+                </p>
+                <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                  {pluralize(project.commitCount, "commit")} ·{" "}
+                  {pluralize(project.prMergedCount, "PR")} ·{" "}
+                  {diffLabel(project.additions, project.deletions)}
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-1.5">
+                {insights && (
+                  <span
+                    title={insights.verdict}
+                    className="inline-flex items-center gap-1.5 border border-foreground/20 px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground"
+                  >
+                    <span className={cn("inline-block size-2", healthTone)} />
+                    {insights.healthScore} · {insights.delayLabel.toLowerCase()}
+                  </span>
+                )}
+                <span className="font-mono text-[11px] font-medium text-primary transition-transform duration-150 group-hover:translate-x-0.5">
+                  Insights →
+                </span>
+              </div>
             </Link>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </AppShell>
   );

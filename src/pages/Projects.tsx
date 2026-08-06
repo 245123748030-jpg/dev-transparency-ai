@@ -1,7 +1,9 @@
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { toast } from "sonner";
+import { Link } from "react-router";
 import {
+  ArrowRight,
   ArrowUpRight,
   Database,
   Github,
@@ -66,12 +68,15 @@ export default function Projects() {
           >
             <div className="flex items-start justify-between gap-3 border-b-2 border-foreground/10 px-5 py-4">
               <div className="min-w-0">
-                <p className="flex items-center gap-2 font-mono text-base font-bold">
+                <Link
+                  to={`/dashboard/projects/${project._id}`}
+                  className="group inline-flex items-center gap-2 font-mono text-base font-bold"
+                >
                   <Github className="size-4 shrink-0 text-primary" />
-                  <span className="truncate">
+                  <span className="truncate transition-colors group-hover:text-primary">
                     {project.owner}/{project.name}
                   </span>
-                </p>
+                </Link>
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                   {project.description}
                 </p>
@@ -108,21 +113,30 @@ export default function Projects() {
               </div>
             )}
 
-            <div className="mt-auto flex items-center justify-between gap-3 border-t-2 border-foreground/10 px-5 py-3.5">
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t-2 border-foreground/10 px-5 py-3.5">
               <p className="font-mono text-[10px] text-muted-foreground">
                 {project.lastActivityAt
                   ? `Last activity ${shortDate(project.lastActivityAt)}`
                   : "No activity yet"}
               </p>
-              <a
-                href="https://github.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 border-2 border-foreground/20 px-3 py-1.5 font-mono text-[11px] font-medium transition-colors hover:border-foreground hover:bg-accent"
-              >
-                View on GitHub
-                <ArrowUpRight className="size-3.5" />
-              </a>
+              <div className="flex items-center gap-2">
+                <Link
+                  to={`/dashboard/projects/${project._id}`}
+                  className="inline-flex items-center gap-1.5 border-2 border-foreground bg-primary px-3 py-1.5 font-mono text-[11px] font-bold text-primary-foreground shadow-hard-sm transition-all hover:-translate-y-0.5 active:translate-y-0"
+                >
+                  Insights
+                  <ArrowRight className="size-3.5" />
+                </Link>
+                <a
+                  href={project.url ?? "https://github.com"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 border-2 border-foreground/20 px-3 py-1.5 font-mono text-[11px] font-medium transition-colors hover:border-foreground hover:bg-accent"
+                >
+                  GitHub
+                  <ArrowUpRight className="size-3.5" />
+                </a>
+              </div>
             </div>
           </div>
         ))}

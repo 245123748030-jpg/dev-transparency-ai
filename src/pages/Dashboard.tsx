@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 import { Link } from "react-router";
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { Activity as ActivityIcon, ArrowRight, Loader2 } from "lucide-react";
+import {
+  Activity as ActivityIcon,
+  ArrowRight,
+  Database,
+  Loader2,
+} from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { StatBlock } from "@/components/StatBlock";
 import { WeeklySummaryCard } from "@/components/WeeklySummaryCard";
@@ -24,17 +29,6 @@ export default function Dashboard() {
   const commits = useQuery(api.activity.recentCommits, { limit: 300 });
   const prs = useQuery(api.activity.pullRequests, { limit: 80 });
   const summaries = useQuery(api.activity.summaries, { limit: 20 });
-  const ensureDemoData = useMutation(api.demo.ensureDemoData);
-
-  // Seed the sample workspace once, on first load.
-  const seededRef = useRef(false);
-  useEffect(() => {
-    if (projects === undefined || seededRef.current) return;
-    seededRef.current = true;
-    if (projects.length === 0) {
-      void ensureDemoData();
-    }
-  }, [projects, ensureDemoData]);
 
   const repoName = useCallback(
     (projectId: string) => {
@@ -145,6 +139,37 @@ export default function Dashboard() {
     );
   }
 
+  const hasDemo = (projects ?? []).some((p) => p.isDemo);
+
+  if (projects !== undefined && projects.length === 0) {
+    return (
+      <AppShell>
+        <div className="flex min-h-[60vh] items-center justify-center px-4">
+          <div className="w-full max-w-lg border-2 border-dashed border-foreground/25 bg-card px-8 py-12 text-center shadow-hard-sm">
+            <span className="mx-auto grid size-12 place-items-center border-2 border-foreground/25 bg-secondary text-muted-foreground">
+              <Database className="size-6" />
+            </span>
+            <h2 className="mt-5 text-lg font-bold tracking-tight">
+              No repositories yet
+            </h2>
+            <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
+              Connect a GitHub repository and its real commits and pull
+              requests will be explained here — health, delay risk, and
+              unusual activity, in plain English.
+            </p>
+            <Link
+              to="/dashboard/projects"
+              className="mt-6 inline-flex items-center gap-2 border-2 border-foreground bg-primary px-5 py-3 text-sm font-bold text-primary-foreground shadow-hard-sm transition-all hover:-translate-y-0.5 active:translate-y-0"
+            >
+              Connect a repository
+              <ArrowRight className="size-4" />
+            </Link>
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
+
   const projectSeries = (projects ?? []).map((p) => ({
     key: p._id,
     name: `${p.owner}/${p.name}`,
@@ -174,15 +199,42 @@ export default function Dashboard() {
         </Link>
       </div>
 
-      {/* Sample workspace notice */}
-      <div className="mt-6 flex items-start gap-3 border-2 border-dashed border-foreground/25 bg-secondary/60 px-4 py-3">
-        <span className="mt-1 size-2 shrink-0 bg-primary" />
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          <span className="font-semibold text-foreground">Sample workspace.</span>{" "}
-          The activity below is seeded demo data for two repositories so you
-          can explore the product before connecting real GitHub repositories.
-        </p>
-      </div>
+      {/* Data source notice */}
+      {hasDemo ? (
+        <div className="mt-6 flex items-start gap-3 border-2 border-dashed border-foreground/25 bg-secondary/60 px-4 py-3">
+          <span className="mt-1 size-2 shrink-0 bg-primary" />
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            <span className="font-semibold text-foreground">
+              Sample workspace.
+            </span>{" "}
+            The activity below is seeded demo data. Connect real GitHub
+            repositories from the{" "}
+            <Link
+              to="/dashboard/projects"
+              className="font-semibold text-foreground underline decoration-primary underline-offset-2 hover:text-primary"
+            >
+              repositories page
+            </Link>{" "}
+            to see live activity instead.
+          </p>
+        </div>
+      ) : (
+        <div className="mt-6 flex items-start gap-3 border-2 border-foreground/15 bg-card px-4 py-3">
+          <span className="mt-1 size-2 shrink-0 bg-primary" />
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            <span className="font-semibold text-foreground">
+              Live GitHub sync.
+            </span>{" "}
+            This activity is pulled from your connected repositories.{" "}
+            <Link
+              to="/dashboard/projects"
+              className="font-semibold text-primary hover:underline"
+            >
+              Manage repositories →
+            </Link>
+          </p>
+        </div>
+      )}
 
       {/* Featured weekly digest */}
       {featured && (

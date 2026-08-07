@@ -59,6 +59,7 @@ const schema = defineSchema(
       userId: v.id("users"),
       owner: v.string(), // e.g. "meridian"
       name: v.string(), // e.g. "meridian-web"
+      githubId: v.optional(v.number()), // GitHub repo id, for live sync
       description: v.optional(v.string()),
       defaultBranch: v.optional(v.string()),
       language: v.optional(v.string()),

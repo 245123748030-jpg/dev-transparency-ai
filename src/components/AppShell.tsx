@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router";
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
 import {
   Activity as ActivityIcon,
   BarChart3,
@@ -64,7 +66,7 @@ function UserFooter() {
             {user?.name ?? "Developer"}
           </p>
           <p className="truncate font-mono text-[10px] text-muted-foreground">
-            {user?.email ?? "sample workspace"}
+            {user?.email ?? "guest account"}
           </p>
         </div>
         <button
@@ -86,6 +88,15 @@ function UserFooter() {
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const projects = useQuery(api.projects.list);
+
+  const hasLive = (projects ?? []).some((p) => !p.isDemo);
+  const hasDemo = (projects ?? []).some((p) => p.isDemo);
+  const workspaceLabel = hasLive
+    ? { name: "Live workspace", sub: "GitHub sync · v1" }
+    : hasDemo
+      ? { name: "Sample workspace", sub: "demo data · v1" }
+      : { name: "Empty workspace", sub: "connect a repository" };
 
   return (
     <div className="min-h-screen bg-background">
@@ -102,9 +113,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="mt-2 flex items-center gap-2 border-2 border-dashed border-foreground/20 px-3 py-2.5">
             <span className="size-2 shrink-0 bg-primary" />
             <p className="text-xs text-muted-foreground">
-              Sample workspace
+              {workspaceLabel.name}
               <span className="block font-mono text-[10px]">
-                demo data · v1
+                {workspaceLabel.sub}
               </span>
             </p>
           </div>

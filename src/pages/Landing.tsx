@@ -253,7 +253,7 @@ export default function Landing() {
               {
                 n: "01",
                 title: "Connect your repositories",
-                body: "Link a GitHub organization once. Every push, pull request, and file change is captured automatically — nothing to report, nothing to remember.",
+                body: "Sign in with GitHub and pick which repositories to watch. Real commits and pull requests are synced into your dashboard on demand — nothing to report, nothing to remember.",
               },
               {
                 n: "02",
@@ -381,8 +381,9 @@ export default function Landing() {
                 See your progress, explained.
               </h2>
               <p className="mt-4 max-w-xl text-sm leading-relaxed text-primary-foreground/80 sm:text-base">
-                Sign in to open your dashboard and explore a sample workspace —
-                two repositories, eight weeks of activity, fully explained.
+                Sign in, connect your GitHub repositories, and get a
+                plain-English read on your real activity — no status meetings,
+                no manual reporting.
               </p>
               <div className="mt-8">
                 <Link

@@ -8,7 +8,7 @@ import {
 
 import { useAuth } from "@/hooks/use-auth";
 import { Brand } from "@/components/Brand";
-import { ArrowRight, Loader2, Mail, UserX } from "lucide-react";
+import { ArrowRight, Github, Loader2, Mail, UserX } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
@@ -101,6 +101,28 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
     }
   };
 
+  const handleGitHubLogin = async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      await signIn("github", { redirectTo: redirect });
+      // The browser navigates to GitHub and this page unmounts. If control
+      // comes back here, the provider isn't configured yet.
+      setIsLoading(false);
+      setError(
+        "GitHub sign-in didn't start. Add your AUTH_GITHUB_ID and AUTH_GITHUB_SECRET keys to connect.",
+      );
+    } catch (error) {
+      console.error("GitHub sign-in error:", error);
+      setError(
+        error instanceof Error && error.message
+          ? error.message
+          : "GitHub sign-in failed. Check that your OAuth app keys are configured.",
+      );
+      setIsLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background">
       {/* Top bar */}
@@ -173,6 +195,27 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
 
                   <Button
                     type="button"
+                    className="h-11 w-full border-2 border-foreground bg-background font-semibold shadow-hard-sm transition-colors hover:bg-accent"
+                    onClick={handleGitHubLogin}
+                    disabled={isLoading}
+                  >
+                    <Github className="mr-2 h-4 w-4" />
+                    Continue with GitHub
+                  </Button>
+                  <p className="mt-2 text-center text-xs text-muted-foreground">
+                    Connect GitHub to sync real commits and pull requests.
+                  </p>
+
+                  <div className="my-6 flex items-center gap-3">
+                    <span className="h-px flex-1 bg-foreground/15" />
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                      or
+                    </span>
+                    <span className="h-px flex-1 bg-foreground/15" />
+                  </div>
+
+                  <Button
+                    type="button"
                     variant="outline"
                     className="h-11 w-full border-2 border-foreground/20 bg-background shadow-hard-sm hover:border-foreground hover:bg-accent"
                     onClick={handleGuestLogin}
@@ -182,7 +225,7 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
                     Continue as guest
                   </Button>
                   <p className="mt-4 text-center text-xs text-muted-foreground">
-                    Guest access opens the sample workspace immediately.
+                    Guests can browse, but connecting GitHub unlocks live data.
                   </p>
                 </form>
               </>

@@ -1,11 +1,13 @@
-import { useState, type ReactNode } from "react";
-import { NavLink, useNavigate } from "react-router";
-import { useQuery } from "convex/react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, NavLink, useNavigate } from "react-router";
+import { useAction, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import {
   Activity as ActivityIcon,
+  ArrowRight,
   BarChart3,
   Database,
+  Github,
   LogOut,
   Menu,
   X,
@@ -89,6 +91,31 @@ function UserFooter() {
 export function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const projects = useQuery(api.projects.list);
+  const connection = useQuery(api.sync.gitHubConnection);
+  const gitHubProfile = useAction(api.sync.gitHubProfile);
+  const [profile, setProfile] = useState<{
+    login: string;
+    avatarUrl?: string;
+  } | null>(null);
+
+  // When GitHub is linked, load the connected account for the sidebar chip.
+  useEffect(() => {
+    if (!(connection?.connected ?? false)) {
+      setProfile(null);
+      return;
+    }
+    let cancelled = false;
+    void gitHubProfile()
+      .then((p) => {
+        if (!cancelled && p) setProfile(p);
+      })
+      .catch(() => {
+        // non-fatal — the workspace chip stays generic
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [connection?.connected, gitHubProfile]);
 
   const hasLive = (projects ?? []).some((p) => !p.isDemo);
   const hasDemo = (projects ?? []).some((p) => p.isDemo);
@@ -110,15 +137,53 @@ export function AppShell({ children }: { children: ReactNode }) {
           <p className="px-1 font-mono text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
             Workspace
           </p>
-          <div className="mt-2 flex items-center gap-2 border-2 border-dashed border-foreground/20 px-3 py-2.5">
-            <span className="size-2 shrink-0 bg-primary" />
-            <p className="text-xs text-muted-foreground">
-              {workspaceLabel.name}
-              <span className="block font-mono text-[10px]">
-                {workspaceLabel.sub}
-              </span>
-            </p>
-          </div>
+          {profile ? (
+            <div className="mt-2 border-2 border-foreground/20 bg-card px-3 py-2.5 shadow-hard-sm">
+              <div className="flex items-center gap-2">
+                {profile.avatarUrl ? (
+                  <img
+                    src={profile.avatarUrl}
+                    alt={profile.login}
+                    className="size-6 shrink-0 border border-foreground/25"
+                  />
+                ) : (
+                  <span className="grid size-6 shrink-0 place-items-center border border-foreground/25 bg-secondary">
+                    <Github className="size-3.5" />
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold">
+                    {profile.login}
+                  </p>
+                  <p className="font-mono text-[10px] text-muted-foreground">
+                    GitHub · live sync
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/dashboard/projects"
+                className="mt-2 inline-flex items-center gap-1 font-mono text-[10px] font-medium text-primary hover:underline"
+              >
+                Manage repositories
+                <ArrowRight className="size-3" />
+              </Link>
+            </div>
+          ) : (
+            <div className="mt-2 flex items-center gap-2 border-2 border-dashed border-foreground/20 px-3 py-2.5">
+              <span
+                className={cn(
+                  "size-2 shrink-0",
+                  hasLive ? "bg-primary" : "bg-foreground/30",
+                )}
+              />
+              <p className="text-xs text-muted-foreground">
+                {workspaceLabel.name}
+                <span className="block font-mono text-[10px]">
+                  {workspaceLabel.sub}
+                </span>
+              </p>
+            </div>
+          )}
         </div>
         <div className="mt-auto">
           <UserFooter />

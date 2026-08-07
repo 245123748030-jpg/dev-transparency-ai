@@ -68,7 +68,7 @@ function TerminalCard() {
       <div className="flex items-center justify-between border-b-2 border-foreground/15 bg-muted/60 px-4 py-2">
         <span className="inline-flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
           <Terminal className="size-3.5 text-primary" />
-          meridian/meridian-web — last 5 commits
+          acme/web-platform — last 5 commits
         </span>
         <span className="flex gap-1.5">
           <span className="size-2.5 border border-foreground/30 bg-primary" />

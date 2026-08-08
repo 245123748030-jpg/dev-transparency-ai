@@ -420,6 +420,73 @@ export const syncRepo = action({
   },
 });
 
+/* ------------------------------------------------------------------ */
+/* Auto-sync all connected repositories                                */
+/* ------------------------------------------------------------------ */
+
+// Repositories synced within this window are skipped on auto-sync, so the
+// dashboard refresh stays gentle on GitHub's rate limit.
+const AUTO_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
+
+/**
+ * Sync every connected (non-demo) repository for the signed-in user.
+ * Runs when the dashboard loads so activity stays current without manual
+ * "Sync now" clicks. Repos synced within the cooldown window are skipped;
+ * failures are recorded per-repo and never abort the batch.
+ */
+export const syncAllRepos = action({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) throw new Error("You must be signed in.");
+    const token = await getGitHubToken(ctx);
+    if (token === null) {
+      return { synced: 0, skipped: 0, failed: 0, repos: [] };
+    }
+
+    const projects = await ctx.runQuery(internal.projects.list);
+    const now = Date.now();
+
+    const repos: Array<{
+      owner: string;
+      name: string;
+      status: "synced" | "skipped" | "failed";
+      error?: string;
+    }> = [];
+
+    // Sequential, not parallel — one repo at a time keeps the GitHub API
+    // calls (and the per-commit diff-stat requests) within a steady cadence.
+    for (const project of projects) {
+      if (project.isDemo) continue;
+      const owner = project.owner;
+      const name = project.name;
+      const lastSyncedAt = project.lastSyncedAt ?? 0;
+      if (now - lastSyncedAt < AUTO_SYNC_COOLDOWN_MS) {
+        repos.push({ owner, name, status: "skipped" });
+        continue;
+      }
+      try {
+        await ctx.runAction(internal.sync.syncRepo, { owner, name });
+        repos.push({ owner, name, status: "synced" });
+      } catch (err) {
+        repos.push({
+          owner,
+          name,
+          status: "failed",
+          error: err instanceof Error ? err.message : "Sync failed",
+        });
+      }
+    }
+
+    return {
+      synced: repos.filter((r) => r.status === "synced").length,
+      skipped: repos.filter((r) => r.status === "skipped").length,
+      failed: repos.filter((r) => r.status === "failed").length,
+      repos,
+    };
+  },
+});
+
 /** Last sync timestamp for a repo, read by the sync action. */
 export const lastSyncedAtFor = internalQuery({
   args: { owner: v.string(), name: v.string() },

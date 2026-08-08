@@ -8,7 +8,7 @@ import {
   ActionCtx,
   MutationCtx,
 } from "./_generated/server";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
 
@@ -444,7 +444,7 @@ export const syncAllRepos = action({
       return { synced: 0, skipped: 0, failed: 0, repos: [] };
     }
 
-    const projects = await ctx.runQuery(internal.projects.list);
+    const projects = await ctx.runQuery(internal.projects.listForSync);
     const now = Date.now();
 
     const repos: Array<{
@@ -466,7 +466,7 @@ export const syncAllRepos = action({
         continue;
       }
       try {
-        await ctx.runAction(internal.sync.syncRepo, { owner, name });
+        await ctx.runAction(api.sync.syncRepo, { owner, name });
         repos.push({ owner, name, status: "synced" });
       } catch (err) {
         repos.push({

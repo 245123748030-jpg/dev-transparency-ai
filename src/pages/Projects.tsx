@@ -44,6 +44,7 @@ export default function Projects() {
   const gitHubProfile = useAction(api.sync.gitHubProfile);
   const listRepos = useAction(api.sync.listRepos);
   const syncRepo = useAction(api.sync.syncRepo);
+  const syncAllRepos = useAction(api.sync.syncAllRepos);
   const disconnectRepo = useMutation(api.sync.disconnectRepo);
   const removeDemoData = useMutation(api.demo.removeDemoData);
   const { signIn } = useAuth();
@@ -53,6 +54,7 @@ export default function Projects() {
   const [reposLoading, setReposLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [syncing, setSyncing] = useState<Record<string, boolean>>({});
+  const [syncingAll, setSyncingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const connected = connection?.connected ?? false;
@@ -161,6 +163,27 @@ export default function Projects() {
     }
   };
 
+  const handleSyncAll = async () => {
+    setSyncingAll(true);
+    setError(null);
+    try {
+      const result = await syncAllRepos();
+      toast.success("Sync complete", {
+        description: `${pluralize(result.synced, "repository")} refreshed, ${pluralize(
+          result.skipped,
+          "skipped",
+        )} (recently synced), ${pluralize(result.failed, "failed")}.`,
+      });
+    } catch (err) {
+      toast.error("Sync all failed", {
+        description:
+          err instanceof Error ? err.message : "Something went wrong.",
+      });
+    } finally {
+      setSyncingAll(false);
+    }
+  };
+
   const handleRemoveDemo = async () => {
     try {
       await removeDemoData();
@@ -195,6 +218,7 @@ export default function Projects() {
     (projects ?? []).map((p) => `${p.owner}/${p.name}`),
   );
   const demoProjects = (projects ?? []).filter((p) => p.isDemo);
+  const liveProjects = (projects ?? []).filter((p) => !p.isDemo);
   const query = search.trim().toLowerCase();
   const filteredRepos = (repos ?? []).filter(
     (r) =>
@@ -393,27 +417,41 @@ export default function Projects() {
         </div>
       )}
 
-      {/* Connected repositories */}
-      <div className="mt-10 flex items-end justify-between">
-        <div>
-          <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            /watched
-          </p>
-          <h2 className="mt-1 text-lg font-bold tracking-tight">
-            Your repositories
-          </h2>
+      {/* Connected repositories */}        <div className="mt-10 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              /watched
+            </p>
+            <h2 className="mt-1 text-lg font-bold tracking-tight">
+              Your repositories
+            </h2>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {connected && liveProjects.length > 0 && (
+              <button
+                type="button"
+                onClick={handleSyncAll}
+                disabled={syncingAll}
+                className="inline-flex items-center gap-2 border-2 border-foreground bg-primary px-3.5 py-2 font-mono text-[11px] font-bold text-primary-foreground shadow-hard-sm transition-all hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`size-3.5 ${syncingAll ? "animate-spin" : ""}`}
+                />
+                {syncingAll ? "Syncing all…" : "Sync all"}
+              </button>
+            )}
+            {demoProjects.length > 0 && (
+              <button
+                type="button"
+                onClick={handleRemoveDemo}
+                className="inline-flex items-center gap-2 border-2 border-foreground/20 px-3.5 py-2 font-mono text-[11px] font-medium text-muted-foreground transition-colors hover:border-chart-4/60 hover:text-chart-4"
+              >
+                <Trash2 className="size-3.5" />
+                Remove sample workspace
+              </button>
+            )}
+          </div>
         </div>
-        {demoProjects.length > 0 && (
-          <button
-            type="button"
-            onClick={handleRemoveDemo}
-            className="inline-flex items-center gap-2 border-2 border-foreground/20 px-3.5 py-2 font-mono text-[11px] font-medium text-muted-foreground transition-colors hover:border-chart-4/60 hover:text-chart-4"
-          >
-            <Trash2 className="size-3.5" />
-            Remove sample workspace
-          </button>
-        )}
-      </div>
 
       {(projects ?? []).length === 0 ? (
         <div className="mt-4 flex flex-col items-center gap-3 border-2 border-dashed border-foreground/25 bg-background px-6 py-14 text-center">

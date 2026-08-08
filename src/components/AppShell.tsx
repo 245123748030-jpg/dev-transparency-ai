@@ -16,6 +16,10 @@ import { useAuth } from "@/hooks/use-auth";
 import { Brand } from "@/components/Brand";
 import { cn } from "@/lib/utils";
 
+// Auto-refresh runs at most once per page session — after that the per-repo
+// "Sync now" buttons and the cooldown inside syncAllRepos take over.
+let autoSyncStarted = false;
+
 const NAV = [
   { to: "/dashboard", label: "Overview", icon: BarChart3, end: true },
   { to: "/dashboard/activity", label: "Activity", icon: ActivityIcon, end: false },
@@ -93,6 +97,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const projects = useQuery(api.projects.list);
   const connection = useQuery(api.sync.gitHubConnection);
   const gitHubProfile = useAction(api.sync.gitHubProfile);
+  const syncAllRepos = useAction(api.sync.syncAllRepos);
   const [profile, setProfile] = useState<{
     login: string;
     avatarUrl?: string;
@@ -116,6 +121,19 @@ export function AppShell({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [connection?.connected, gitHubProfile]);
+
+  // Refresh live repositories once per session so activity stays current
+  // without manual "Sync now" clicks. Repos synced within the cooldown
+  // window are skipped server-side, and failures never abort the batch.
+  useEffect(() => {
+    if (autoSyncStarted) return;
+    if (!(connection?.connected ?? false)) return;
+    if (!(projects ?? []).some((p) => !p.isDemo)) return;
+    autoSyncStarted = true;
+    void syncAllRepos().catch(() => {
+      // non-fatal — the user can sync manually from the repositories page
+    });
+  }, [connection?.connected, projects, syncAllRepos]);
 
   const hasLive = (projects ?? []).some((p) => !p.isDemo);
   const hasDemo = (projects ?? []).some((p) => p.isDemo);

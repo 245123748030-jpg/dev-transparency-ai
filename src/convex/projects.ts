@@ -1,5 +1,5 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { query } from "./_generated/server";
+import { internalQuery, query } from "./_generated/server";
 
 /**
  * List the signed-in user's connected repositories, each with lightweight
@@ -62,5 +62,21 @@ export const list = query({
     );
 
     return rows.sort((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0));
+  },
+});
+
+/**
+ * Lightweight project rows (no stats) for backend orchestration — e.g. the
+ * auto-sync action loops over these to refresh every connected repository.
+ */
+export const listForSync = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return [];
+    return ctx.db
+      .query("projects")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .collect();
   },
 });

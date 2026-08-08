@@ -1,8 +1,19 @@
+import { lazy, Suspense, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, FileCode2, Github, ShieldCheck, Terminal } from "lucide-react";
+import {
+  ArrowRight,
+  FileCode2,
+  Github,
+  Loader2,
+  ShieldCheck,
+  Terminal,
+} from "lucide-react";
 import { Link } from "react-router";
 import { useAuth } from "@/hooks/use-auth";
 import { Brand } from "@/components/Brand";
+
+// three.js is heavy — load the reactor only when the hero needs it.
+const ArcReactor = lazy(() => import("@/components/ArcReactor"));
 
 const fadeUp = {
   hidden: { opacity: 0, y: 24 },
@@ -18,7 +29,7 @@ const stagger = {
   show: { transition: { staggerChildren: 0.12 } },
 };
 
-function PrimaryCta({ children, to }: { children: React.ReactNode; to: string }) {
+function PrimaryCta({ children, to }: { children: ReactNode; to: string }) {
   return (
     <Link
       to={to}
@@ -30,7 +41,7 @@ function PrimaryCta({ children, to }: { children: React.ReactNode; to: string })
   );
 }
 
-function GhostCta({ children, to }: { children: React.ReactNode; to: string }) {
+function GhostCta({ children, to }: { children: ReactNode; to: string }) {
   return (
     <Link
       to={to}
@@ -41,7 +52,7 @@ function GhostCta({ children, to }: { children: React.ReactNode; to: string }) {
   );
 }
 
-function SectionLabel({ children }: { children: React.ReactNode }) {
+function SectionLabel({ children }: { children: ReactNode }) {
   return (
     <p className="mb-3 flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-primary">
       <span className="inline-block size-2 bg-primary" />
@@ -50,65 +61,25 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   );
 }
 
-function TerminalCard() {
-  const lines = [
-    { text: "9f3c2ab feat: add CSV export for transactions", kind: "commit" },
-    { text: "d81aa07 fix: handle empty state in activity feed", kind: "commit" },
-    { text: "4b2e9cd refactor: extract billing service", kind: "commit" },
-    { text: "7c11f6e test: export transform edge cases", kind: "commit" },
-    { text: "a90d3f1 docs: onboarding README", kind: "commit" },
-  ];
+function ReactorPanel() {
   return (
     <motion.div
       initial={{ opacity: 0, y: 28 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.55, delay: 0.35, ease: "easeOut" }}
-      className="border-2 border-foreground bg-[#0c0e0d] shadow-hard-lg"
     >
-      <div className="flex items-center justify-between border-b-2 border-foreground/15 bg-muted/60 px-4 py-2">
-        <span className="inline-flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
-          <Terminal className="size-3.5 text-primary" />
-          acme/web-platform — last 5 commits
-        </span>
-        <span className="flex gap-1.5">
-          <span className="size-2.5 border border-foreground/30 bg-primary" />
-          <span className="size-2.5 border border-foreground/30 bg-chart-2" />
-          <span className="size-2.5 border border-foreground/30 bg-chart-4" />
-        </span>
-      </div>
-      <div className="space-y-1.5 px-4 py-4 font-mono text-[12px] leading-relaxed">
-        <p className="text-muted-foreground">$ git log --oneline -n 5</p>
-        {lines.map((line, i) => (
-          <motion.p
-            key={line.text}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.7 + i * 0.22 }}
-            className="text-foreground/85"
-          >
-            <span className="text-primary">{line.text.slice(0, 7)}</span>
-            <span className="text-foreground/30"> {line.text.slice(7)}</span>
-          </motion.p>
-        ))}
-        <p className="text-foreground/60">
-          <span className="cursor-blink inline-block h-3.5 w-2 translate-y-0.5 bg-primary" />
-        </p>
-      </div>
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 1.9, duration: 0.5 }}
-        className="border-t-2 border-foreground/15 bg-primary px-4 py-4"
+      <Suspense
+        fallback={
+          <div className="flex aspect-square flex-col items-center justify-center gap-3 border-2 border-foreground bg-[#0c0e0d] shadow-hard-lg">
+            <Loader2 className="size-5 animate-spin text-primary" />
+            <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+              charging core
+            </span>
+          </div>
+        }
       >
-        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-primary-foreground/70">
-          Dev Transparency AI — weekly digest
-        </p>
-        <p className="mt-1.5 text-sm font-semibold leading-relaxed text-primary-foreground">
-          “This week the team shipped CSV export, fixed a crash in the
-          activity feed, and tidied the billing service — 41 commits across
-          2 repositories. Delivery is on pace, no surprises.”
-        </p>
-      </motion.div>
+        <ArcReactor />
+      </Suspense>
     </motion.div>
   );
 }
@@ -208,7 +179,7 @@ export default function Landing() {
               Reads real development activity — commits, PRs, file changes
             </motion.p>
           </motion.div>
-          <TerminalCard />
+          <ReactorPanel />
         </div>
       </section>
 

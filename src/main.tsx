@@ -27,6 +27,27 @@ function RouteLoading() {
   );
 }
 
+/**
+ * Self-heal stale module URLs. In dev the Vite server can restart under the
+ * page (e.g. after Convex codegen), leaving the browser holding old module
+ * URLs. A lazy route import then fails with "Failed to fetch dynamically
+ * imported module" even though the code is fine. Reload once per session to
+ * rebuild the module graph; the sessionStorage guard prevents reload loops if
+ * a module is genuinely broken.
+ */
+const STALE_MODULE_KEY = "lucid:stale-module-reload";
+function handleStaleModule(event?: Event) {
+  if (sessionStorage.getItem(STALE_MODULE_KEY)) return;
+  sessionStorage.setItem(STALE_MODULE_KEY, "1");
+  if (event) event.preventDefault(); // vite:preloadError
+  window.location.reload();
+}
+
+// Official Vite escape hatch for failed preload links after a server restart.
+window.addEventListener("vite:preloadError", handleStaleModule);
+
+const STALE_MODULE_ERROR = /dynamically imported module|importing a module script failed|failed to fetch/i;
+
 /** Silent error boundary — if VlyToolbar crashes it renders nothing instead of
  *  crashing the whole app (e.g. hook errors in WebContainer environment). */
 class ToolbarErrorBoundary extends React.Component<
@@ -60,6 +81,11 @@ class RootErrorBoundary extends React.Component<
   }
   componentDidCatch(err: Error) {
     console.error("[WebContainer preview] Root crash:", err);
+    // Stale dev-server module URLs fail the lazy import and land here. Rebuild
+    // the module graph once instead of leaving a dead error screen.
+    if (err?.message && STALE_MODULE_ERROR.test(err.message)) {
+      handleStaleModule();
+    }
   }
   render() {
     if (this.state.hasError) {

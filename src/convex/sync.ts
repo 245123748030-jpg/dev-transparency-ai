@@ -10,7 +10,7 @@ import {
 } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { v } from "convex/values";
-import { Id } from "./_generated/dataModel";
+import { Doc, Id } from "./_generated/dataModel";
 
 /**
  * Live GitHub sync.
@@ -34,6 +34,51 @@ import { Id } from "./_generated/dataModel";
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const GITHUB_API = "https://api.github.com";
 
+/* GitHub API response shapes — the API is untyped JSON, so call sites read
+ * through these narrow interfaces instead of `any`. */
+interface GitHubUser {
+  login: string;
+  avatar_url?: string;
+}
+interface GitHubRepo {
+  id: number;
+  full_name: string;
+  name: string;
+  owner: { login: string };
+  description: string | null;
+  language: string | null;
+  private: boolean;
+  default_branch: string;
+  html_url: string;
+  pushed_at?: string;
+}
+interface GitHubCommit {
+  sha: string;
+  commit?: {
+    message?: string;
+    author?: { name?: string; date?: string };
+    committer?: { date?: string };
+  };
+  author?: { login?: string } | null;
+}
+interface GitHubCommitDetail {
+  commit?: { author?: { email?: string } };
+  stats?: { additions?: number; deletions?: number };
+  files?: { filename: string }[];
+}
+interface GitHubPr {
+  number: number;
+  title: string;
+  state: "open" | "closed";
+  merged_at: string | null;
+  closed_at: string | null;
+  created_at: string;
+  user?: { login?: string } | null;
+  additions?: number;
+  deletions?: number;
+  changed_files?: number;
+}
+
 type CommitCategory =
   | "feature"
   | "fix"
@@ -51,7 +96,7 @@ type PrState = "open" | "merged" | "closed";
 /* GitHub API helpers                                                  */
 /* ------------------------------------------------------------------ */
 
-async function githubFetch(path: string, token: string): Promise<any> {
+async function githubFetch<T>(path: string, token: string): Promise<T> {
   const res = await fetch(`${GITHUB_API}${path}`, {
     headers: {
       Authorization: `Bearer ${token}`,
@@ -70,7 +115,7 @@ async function githubFetch(path: string, token: string): Promise<any> {
     }
     throw new Error(message);
   }
-  return res.json();
+  return res.json() as T;
 }
 
 /** The signed-in user's GitHub access token. Never exposed to the client. */
@@ -124,10 +169,10 @@ export const gitHubProfile = action({
   handler: async (ctx) => {
     const token = await getGitHubToken(ctx);
     if (token === null) return null;
-    const data = await githubFetch("/user", token);
+    const data = await githubFetch<GitHubUser>("/user", token);
     return {
-      login: data.login as string,
-      avatarUrl: data.avatar_url as string | undefined,
+      login: data.login,
+      avatarUrl: data.avatar_url,
     };
   },
 });
@@ -142,21 +187,21 @@ export const listRepos = action({
   handler: async (ctx) => {
     const token = await getGitHubToken(ctx);
     if (token === null) return [];
-    const repos = await githubFetch(
+    const repos = await githubFetch<GitHubRepo[]>(
       "/user/repos?per_page=100&sort=updated&direction=desc",
       token,
     );
-    return (Array.isArray(repos) ? repos : []).map((repo: any) => ({
-      id: repo.id as number,
-      fullName: repo.full_name as string,
-      owner: repo.owner?.login as string,
-      name: repo.name as string,
-      description: (repo.description as string | null) ?? undefined,
-      language: (repo.language as string | null) ?? undefined,
-      private: repo.private as boolean,
-      defaultBranch: repo.default_branch as string,
-      htmlUrl: repo.html_url as string,
-      pushedAt: repo.pushed_at as string | undefined,
+    return repos.map((repo) => ({
+      id: repo.id,
+      fullName: repo.full_name,
+      owner: repo.owner.login,
+      name: repo.name,
+      description: repo.description ?? undefined,
+      language: repo.language ?? undefined,
+      private: repo.private,
+      defaultBranch: repo.default_branch,
+      htmlUrl: repo.html_url,
+      pushedAt: repo.pushed_at,
     }));
   },
 });
@@ -285,19 +330,21 @@ export const syncRepo = action({
     const now = Date.now();
 
     // Repository metadata (may be deleted/renamed — tolerate failure).
-    let repoMeta: any = null;
+    let repoMeta: GitHubRepo | null = null;
     try {
-      repoMeta = await githubFetch(`/repos/${owner}/${name}`, token);
+      repoMeta = await githubFetch<GitHubRepo>(
+        `/repos/${owner}/${name}`,
+        token,
+      );
     } catch {
       // proceed with the sync anyway
     }
 
     // Pull requests — the list endpoint includes merge state and diff stats.
-    const prData = await githubFetch(
+    const prs = await githubFetch<GitHubPr[]>(
       `/repos/${owner}/${name}/pulls?state=all&per_page=100&sort=updated&direction=desc`,
       token,
     );
-    const prs = Array.isArray(prData) ? prData : [];
 
     // Commits since the last sync (trailing 8 weeks on first sync). The last
     // sync time lives in the DB, so ask for it before computing `since`.
@@ -308,22 +355,23 @@ export const syncRepo = action({
     const since = lastSyncedAt
       ? new Date(lastSyncedAt - 24 * 3600_000).toISOString()
       : new Date(now - 8 * WEEK_MS).toISOString();
-    const commitData = await githubFetch(
+    const commits = await githubFetch<GitHubCommit[]>(
       `/repos/${owner}/${name}/commits?per_page=100&since=${encodeURIComponent(since)}`,
       token,
     );
-    const commits = Array.isArray(commitData) ? commitData : [];
 
     // Diff stats need one detail call per commit — run in small batches to
     // stay gentle on GitHub's rate limit.
-    const details: (any | null)[] = new Array(commits.length).fill(null);
+    const details: (GitHubCommitDetail | null)[] = new Array(
+      commits.length,
+    ).fill(null);
     const BATCH = 10;
     for (let i = 0; i < commits.length; i += BATCH) {
       const batch = commits.slice(i, i + BATCH);
       const results = await Promise.all(
-        batch.map(async (c: any) => {
+        batch.map(async (c: GitHubCommit) => {
           try {
-            return await githubFetch(
+            return await githubFetch<GitHubCommitDetail>(
               `/repos/${owner}/${name}/commits/${encodeURIComponent(c.sha)}`,
               token,
             );
@@ -336,29 +384,26 @@ export const syncRepo = action({
     }
 
     // Normalize into ready-to-store rows (narration generated here).
-    const commitInputs = commits.map((c: any, i: number) => {
+    const commitInputs = commits.map((c: GitHubCommit, i: number) => {
       const detail = details[i];
-      const message = (c.commit?.message ?? "") as string;
+      const message = c.commit?.message ?? "";
       const subject = subjectOf(message);
       const category = categorizeCommit(subject);
-      const author =
-        (c.author?.login as string) ??
-        (c.commit?.author?.name as string) ??
-        "Unknown";
+      const author = c.author?.login ?? c.commit?.author?.name ?? "Unknown";
       const authoredAt = Date.parse(
         c.commit?.author?.date ?? c.commit?.committer?.date ?? "",
       );
       return {
-        sha: c.sha as string,
+        sha: c.sha,
         authorName: author,
-        authorEmail: detail?.commit?.author?.email as string | undefined,
+        authorEmail: detail?.commit?.author?.email,
         messageSubject: subject,
         message,
         authoredAt: Number.isNaN(authoredAt) ? now : authoredAt,
         additions: detail?.stats?.additions ?? 0,
         deletions: detail?.stats?.deletions ?? 0,
         filesChanged: detail?.files?.length ?? 0,
-        files: detail?.files?.map((f: any) => f.filename as string),
+        files: detail?.files?.map((f) => f.filename),
         category,
         explanation: narrateCommit({
           author,
@@ -371,8 +416,8 @@ export const syncRepo = action({
       };
     });
 
-    const prInputs = prs.map((p: any) => {
-      const number = p.number as number;
+    const prInputs = prs.map((p: GitHubPr) => {
+      const number = p.number;
       const mergedAt = p.merged_at ? Date.parse(p.merged_at) : undefined;
       const state: PrState = mergedAt
         ? "merged"
@@ -381,10 +426,10 @@ export const syncRepo = action({
           : "closed";
       return {
         number,
-        title: p.title as string,
+        title: p.title,
         state,
-        author: (p.user?.login as string) ?? "Unknown",
-        createdAt: Date.parse(p.created_at ?? "") || now,
+        author: p.user?.login ?? "Unknown",
+        createdAt: Date.parse(p.created_at) || now,
         mergedAt,
         closedAt: p.closed_at ? Date.parse(p.closed_at) : undefined,
         additions: p.additions ?? 0,
@@ -392,8 +437,8 @@ export const syncRepo = action({
         changedFiles: p.changed_files ?? 0,
         explanation: narratePr({
           number,
-          title: p.title as string,
-          author: (p.user?.login as string) ?? "Unknown",
+          title: p.title,
+          author: p.user?.login ?? "Unknown",
           state,
           changedFiles: p.changed_files ?? 0,
           additions: p.additions ?? 0,
@@ -628,7 +673,7 @@ export const applySyncData = internalMutation({
       };
       const existing = existingPrs.get(number);
       if (existing === undefined) {
-        existingPrs.set(number, row as any);
+        existingPrs.set(number, row as Doc<"pullRequests">);
         prsSynced++;
         await ctx.db.insert("pullRequests", row);
       } else {

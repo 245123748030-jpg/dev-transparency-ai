@@ -103,12 +103,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     avatarUrl?: string;
   } | null>(null);
 
+  const connected = connection?.connected ?? false;
+  // Reset the cached GitHub account when the link drops. Done as a guarded
+  // render-time adjustment (the docs' "adjusting state when a prop changes"
+  // pattern) so the effect never calls setState synchronously.
+  const [prevConnected, setPrevConnected] = useState(connected);
+  if (prevConnected !== connected) {
+    setPrevConnected(connected);
+    if (!connected) setProfile(null);
+  }
+
   // When GitHub is linked, load the connected account for the sidebar chip.
   useEffect(() => {
-    if (!(connection?.connected ?? false)) {
-      setProfile(null);
-      return;
-    }
+    if (!connected) return;
     let cancelled = false;
     void gitHubProfile()
       .then((p) => {
@@ -120,7 +127,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [connection?.connected, gitHubProfile]);
+  }, [connected, gitHubProfile]);
 
   // Refresh live repositories once per session so activity stays current
   // without manual "Sync now" clicks. Repos synced within the cooldown

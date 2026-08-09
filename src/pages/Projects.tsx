@@ -59,12 +59,12 @@ export default function Projects() {
 
   const connected = connection?.connected ?? false;
 
-  // When GitHub gets linked, load the profile and repository picker.
+  // When GitHub gets linked, load the profile and repository picker. State
+  // updates happen only after the fetch resolves (async continuation), so the
+  // effect never calls setState synchronously.
   useEffect(() => {
     if (!connected) return;
     let cancelled = false;
-    setReposLoading(true);
-    setError(null);
     void (async () => {
       try {
         const [prof, repoList] = await Promise.all([
@@ -72,6 +72,7 @@ export default function Projects() {
           listRepos(),
         ]);
         if (cancelled) return;
+        setError(null);
         if (prof) setProfile(prof);
         setRepos(repoList ?? []);
       } catch (err) {
@@ -81,14 +82,18 @@ export default function Projects() {
             ? err.message
             : "Could not load your GitHub repositories.",
         );
-      } finally {
-        if (!cancelled) setReposLoading(false);
       }
     })();
     return () => {
       cancelled = true;
     };
   }, [connected, gitHubProfile, listRepos]);
+
+  // The picker shows a loading row while the initial profile/repo fetch is in
+  // flight. Derived from connection + loaded state so no effect setState is
+  // needed; the Refresh button toggles `reposLoading` directly instead.
+  const pickerLoading =
+    reposLoading || (connected && repos === null && !error);
 
   const handleConnect = async () => {
     setError(null);
@@ -340,13 +345,13 @@ export default function Projects() {
           </div>
 
           <div className="mt-3 max-h-80 overflow-y-auto divide-y divide-foreground/10">
-            {reposLoading && repos === null && (
+            {pickerLoading && repos === null && (
               <div className="flex items-center justify-center gap-3 px-5 py-10 font-mono text-sm text-muted-foreground">
                 <Loader2 className="size-4 animate-spin text-primary" />
                 Loading your repositories…
               </div>
             )}
-            {!reposLoading && filteredRepos.length === 0 && (
+            {!pickerLoading && filteredRepos.length === 0 && (
               <p className="px-5 py-10 text-center font-mono text-sm text-muted-foreground">
                 {query.length > 0
                   ? `No repositories match "${search}".`

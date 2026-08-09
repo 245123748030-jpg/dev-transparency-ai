@@ -143,6 +143,28 @@ const RINGS = [
 ];
 
 /* ------------------------------------------------------------------ */
+/* Particles — fixed orbit ring. Geometry is built once at module load  */
+/* (not during render), so the component stays render-pure.            */
+/* ------------------------------------------------------------------ */
+
+function buildParticleGeometry(): THREE.BufferGeometry {
+  const count = 200;
+  const positions = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2;
+    const radius = 2.55 + Math.random() * 1.15;
+    positions[i * 3] = Math.cos(angle) * radius;
+    positions[i * 3 + 1] = Math.sin(angle) * radius;
+    positions[i * 3 + 2] = (Math.random() - 0.5) * 0.4;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  return geometry;
+}
+
+const PARTICLE_GEOMETRY = buildParticleGeometry();
+
+/* ------------------------------------------------------------------ */
 /* The scene: everything animates in one useFrame, reading the intro   */
 /* MotionValue (0 = idle, 1 = fully lit) driven by Framer Motion.      */
 /* ------------------------------------------------------------------ */
@@ -160,21 +182,6 @@ function ReactorScene({
   const ringRefs = useRef<(THREE.Mesh | null)[]>([]);
   const particlesRef = useRef<THREE.Points>(null);
   const bloomRef = useRef<{ intensity: number } | null>(null);
-
-  const particles = useMemo(() => {
-    const count = 200;
-    const positions = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      const angle = (i / count) * Math.PI * 2;
-      const radius = 2.55 + Math.random() * 1.15;
-      positions[i * 3] = Math.cos(angle) * radius;
-      positions[i * 3 + 1] = Math.sin(angle) * radius;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 0.4;
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    return geometry;
-  }, []);
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
@@ -284,7 +291,7 @@ function ReactorScene({
       ))}
 
       {/* sparse orbiting particles */}
-      <points ref={particlesRef} geometry={particles}>
+      <points ref={particlesRef} geometry={PARTICLE_GEOMETRY}>
         <pointsMaterial
           color={glow}
           size={0.04}

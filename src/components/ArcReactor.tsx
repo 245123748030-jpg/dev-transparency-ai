@@ -194,49 +194,49 @@ function ReactorScene({
     RINGS.forEach((ring, i) => {
       const mesh = ringRefs.current[i];
       if (!mesh) return;
-      // ~0.05 rad/s idle → ~0.75 rad/s at full spin: a calm rest state, then
-      // a clearly visible spin-up as the intro MotionValue climbs.
-      mesh.rotation.z += delta * (0.05 + 0.7 * p) * ring.speed;
+      // ~0.06 rad/s idle → ~1.0 rad/s at full spin: still a calm rest state,
+      // but the top speed is up ~35% so the spin-up lands with real energy.
+      mesh.rotation.z += delta * (0.06 + 0.95 * p) * ring.speed;
       const mat = mesh.material as THREE.MeshStandardMaterial;
-      mat.emissiveIntensity = 0.35 + 1.7 * p + 0.3 * breathe;
+      mat.emissiveIntensity = 0.4 + 2.1 * p + 0.35 * breathe;
     });
 
     if (coreRef.current) {
       const mat = coreRef.current.material as THREE.MeshStandardMaterial;
-      mat.emissiveIntensity = 0.35 + 2.6 * p + 0.55 * breathe;
-      coreRef.current.scale.setScalar(1 + 0.06 * breathe + 0.02 * p);
-      coreRef.current.rotation.z += delta * 0.1 * (0.25 + p);
+      mat.emissiveIntensity = 0.45 + 3.2 * p + 0.6 * breathe;
+      coreRef.current.scale.setScalar(1 + 0.08 * breathe + 0.025 * p);
+      coreRef.current.rotation.z += delta * 0.13 * (0.3 + p);
     }
 
     if (shellRef.current) {
       const mat = shellRef.current.material as THREE.MeshBasicMaterial;
-      mat.opacity = 0.06 + 0.2 * p;
-      shellRef.current.rotation.y += delta * 0.06 * (0.3 + p);
-      shellRef.current.rotation.x += delta * 0.04;
+      mat.opacity = 0.08 + 0.24 * p;
+      shellRef.current.rotation.y += delta * 0.08 * (0.3 + p);
+      shellRef.current.rotation.x += delta * 0.05;
     }
 
     if (haloRef.current) {
       const mat = haloRef.current.material as THREE.MeshBasicMaterial;
-      mat.opacity = 0.12 + 0.38 * p + 0.12 * breathe;
+      mat.opacity = 0.15 + 0.45 * p + 0.15 * breathe;
     }
 
     if (particlesRef.current) {
-      particlesRef.current.rotation.z += delta * (0.012 + 0.07 * p);
+      particlesRef.current.rotation.z += delta * (0.015 + 0.08 * p);
       const mat = particlesRef.current.material as THREE.PointsMaterial;
-      mat.opacity = 0.22 + 0.5 * p;
+      mat.opacity = 0.25 + 0.55 * p;
     }
 
     if (bloomRef.current) {
-      // 0.35 idle → 1.5 full: the bloom ramp now tracks the intro motion
-      // instead of sitting near-full even at rest.
-      bloomRef.current.intensity = 0.35 + 1.15 * p;
+      // 0.4 idle → 2.0 full: the bloom ramp tracks the intro motion, now
+      // hot enough that the core visibly flares as it spins up.
+      bloomRef.current.intensity = 0.4 + 1.6 * p;
     }
   });
 
   return (
     <>
-      <ambientLight intensity={0.35} />
-      <pointLight position={[0, 0, 4]} intensity={22} color={glow} decay={0} />
+      <ambientLight intensity={0.4} />
+      <pointLight position={[0, 0, 4]} intensity={26} color={glow} decay={0} />
       <pointLight position={[0, 0, -4]} intensity={6} color={glow} decay={0} />
 
       {/* low-poly emissive core */}
@@ -317,9 +317,9 @@ function ReactorScene({
           }}
           mipmapBlur
           intensity={0.9}
-          luminanceThreshold={0.16}
-          luminanceSmoothing={0.75}
-          radius={0.95}
+          luminanceThreshold={0.12}
+          luminanceSmoothing={0.65}
+          radius={1.15}
         />
       </EffectComposer>
     </>
@@ -354,7 +354,7 @@ export default function ArcReactor() {
       return;
     }
     if (!inView) return;
-    const controls = animate(intro, 1, { duration: 1.2, ease: "easeOut" });
+    const controls = animate(intro, 1, { duration: 0.9, ease: "easeOut" });
     return () => controls.stop();
   }, [inView, intro, prefersReduced]);
 
@@ -390,7 +390,7 @@ export default function ArcReactor() {
         <motion.div
           initial={{ opacity: 0.4 }}
           animate={{ opacity: inView ? 1 : 0.4 }}
-          transition={{ duration: 1.2, ease: "easeOut" }}
+          transition={{ duration: 0.9, ease: "easeOut" }}
           className="pointer-events-none absolute inset-0 grid place-items-center"
         >
           <div className="flex flex-col items-center text-center">

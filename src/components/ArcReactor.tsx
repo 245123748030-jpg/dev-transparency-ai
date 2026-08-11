@@ -136,10 +136,13 @@ const HEALTH = representativeHealth();
 /* Rings — one per layer, own speed, own tilt, own phase + arc gap     */
 /* ------------------------------------------------------------------ */
 
+// Inner ring fastest; speed ratios ~3.4:2:1 so the differential rotation stays
+// clearly readable, and the outermost ring counter-rotates (negative speed)
+// for a gyroscope-like depth cue.
 const RINGS = [
   { radius: 1.42, tube: 0.02, arc: 5.6, tiltX: 0.26, tiltY: 0.12, phase: 0.4, speed: 1 },
-  { radius: 1.82, tube: 0.014, arc: 4.9, tiltX: -0.2, tiltY: 0.2, phase: 2.1, speed: 0.68 },
-  { radius: 2.22, tube: 0.01, arc: 5.9, tiltX: 0.1, tiltY: -0.26, phase: 4.0, speed: 0.45 },
+  { radius: 1.82, tube: 0.014, arc: 4.9, tiltX: -0.2, tiltY: 0.2, phase: 2.1, speed: 0.58 },
+  { radius: 2.22, tube: 0.01, arc: 5.9, tiltX: 0.1, tiltY: -0.26, phase: 4.0, speed: -0.34 },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -148,14 +151,14 @@ const RINGS = [
 /* ------------------------------------------------------------------ */
 
 function buildParticleGeometry(): THREE.BufferGeometry {
-  const count = 200;
+  const count = 140;
   const positions = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2;
     const radius = 2.55 + Math.random() * 1.15;
     positions[i * 3] = Math.cos(angle) * radius;
     positions[i * 3 + 1] = Math.sin(angle) * radius;
-    positions[i * 3 + 2] = (Math.random() - 0.5) * 0.4;
+    positions[i * 3 + 2] = (Math.random() - 0.5) * 0.6;
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
@@ -191,16 +194,18 @@ function ReactorScene({
     RINGS.forEach((ring, i) => {
       const mesh = ringRefs.current[i];
       if (!mesh) return;
-      mesh.rotation.z += delta * (0.1 + 0.62 * p) * ring.speed;
+      // ~0.05 rad/s idle → ~0.75 rad/s at full spin: a calm rest state, then
+      // a clearly visible spin-up as the intro MotionValue climbs.
+      mesh.rotation.z += delta * (0.05 + 0.7 * p) * ring.speed;
       const mat = mesh.material as THREE.MeshStandardMaterial;
       mat.emissiveIntensity = 0.35 + 1.7 * p + 0.3 * breathe;
     });
 
     if (coreRef.current) {
       const mat = coreRef.current.material as THREE.MeshStandardMaterial;
-      mat.emissiveIntensity = 0.45 + 2.3 * p + 0.5 * breathe;
-      coreRef.current.scale.setScalar(1 + 0.05 * breathe + 0.015 * p);
-      coreRef.current.rotation.z += delta * 0.12 * (0.3 + p);
+      mat.emissiveIntensity = 0.35 + 2.6 * p + 0.55 * breathe;
+      coreRef.current.scale.setScalar(1 + 0.06 * breathe + 0.02 * p);
+      coreRef.current.rotation.z += delta * 0.1 * (0.25 + p);
     }
 
     if (shellRef.current) {
@@ -212,17 +217,19 @@ function ReactorScene({
 
     if (haloRef.current) {
       const mat = haloRef.current.material as THREE.MeshBasicMaterial;
-      mat.opacity = 0.14 + 0.32 * p + 0.1 * breathe;
+      mat.opacity = 0.12 + 0.38 * p + 0.12 * breathe;
     }
 
     if (particlesRef.current) {
-      particlesRef.current.rotation.z += delta * (0.02 + 0.1 * p);
+      particlesRef.current.rotation.z += delta * (0.012 + 0.07 * p);
       const mat = particlesRef.current.material as THREE.PointsMaterial;
-      mat.opacity = 0.28 + 0.45 * p;
+      mat.opacity = 0.22 + 0.5 * p;
     }
 
     if (bloomRef.current) {
-      bloomRef.current.intensity = 0.5 + 0.8 * p;
+      // 0.35 idle → 1.5 full: the bloom ramp now tracks the intro motion
+      // instead of sitting near-full even at rest.
+      bloomRef.current.intensity = 0.35 + 1.15 * p;
     }
   });
 
@@ -294,7 +301,7 @@ function ReactorScene({
       <points ref={particlesRef} geometry={PARTICLE_GEOMETRY}>
         <pointsMaterial
           color={glow}
-          size={0.04}
+          size={0.035}
           transparent
           opacity={0.45}
           sizeAttenuation
@@ -310,9 +317,9 @@ function ReactorScene({
           }}
           mipmapBlur
           intensity={0.9}
-          luminanceThreshold={0.22}
-          luminanceSmoothing={0.9}
-          radius={0.85}
+          luminanceThreshold={0.16}
+          luminanceSmoothing={0.75}
+          radius={0.95}
         />
       </EffectComposer>
     </>

@@ -6,7 +6,9 @@ import {
   Activity as ActivityIcon,
   ArrowRight,
   Database,
+  GitMerge,
   Loader2,
+  Users,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { StatBlock } from "@/components/StatBlock";
@@ -56,11 +58,20 @@ export default function Dashboard() {
     return map;
   }, [projects, commits, prs]);
 
-  const { weekly, stats7d, recentEvents, featured } = useMemo(() => {
-    const now = Date.now();
-
-    // --- 7-day stats ---
+  const {
+    weekly,
+    stats7d,
+    prevStats7d,
+    recentEvents,
+    featured,
+    contributors,
+    prFunnel,
+    healthCards,
+  } = useMemo(() => {
+    const now = Date.now(); // eslint-disable-line react-hooks/purity -- constant for a single render
+    // --- 7-day stats + previous 7-day stats for deltas ---
     const cutoff = now - 7 * DAY_MS;
+    const prevCutoff = now - 14 * DAY_MS;
     const weekCommits = (commits ?? []).filter((c) => c.authoredAt >= cutoff);
     const weekPrs = (prs ?? []).filter(
       (p) => p.mergedAt !== undefined && p.mergedAt >= cutoff,
@@ -75,6 +86,28 @@ export default function Dashboard() {
       prsMerged: weekPrs.length,
       activeDays: activeDays.size,
       lines: weekCommits.reduce((n, c) => n + c.additions - c.deletions, 0),
+    };
+
+    const prevWeekCommits = (commits ?? []).filter(
+      (c) => c.authoredAt >= prevCutoff && c.authoredAt < cutoff,
+    );
+    const prevWeekPrs = (prs ?? []).filter(
+      (p) =>
+        p.mergedAt !== undefined &&
+        p.mergedAt >= prevCutoff &&
+        p.mergedAt < cutoff,
+    );
+    const prevActiveDays = new Set<string>();
+    for (const c of prevWeekCommits)
+      prevActiveDays.add(new Date(c.authoredAt).toDateString());
+    for (const p of prevWeekPrs) {
+      if (p.mergedAt) prevActiveDays.add(new Date(p.mergedAt).toDateString());
+    }
+    const prevStats7d = {
+      commits: prevWeekCommits.length,
+      prsMerged: prevWeekPrs.length,
+      activeDays: prevActiveDays.size,
+      lines: prevWeekCommits.reduce((n, c) => n + c.additions - c.deletions, 0),
     };
 
     // --- weekly commit velocity (last 8 weeks) ---
@@ -121,8 +154,51 @@ export default function Dashboard() {
     // --- featured digest (most recent weekly summary) ---
     const featured = summaries && summaries.length > 0 ? summaries[0] : null;
 
-    return { weekly, stats7d, recentEvents, featured };
-  }, [commits, prs, projects, summaries, repoName]);
+    // --- top contributors (last 7 days) ---
+    const contributorMap = new Map<string, number>();
+    for (const c of weekCommits) {
+      contributorMap.set(
+        c.authorName,
+        (contributorMap.get(c.authorName) ?? 0) + 1,
+      );
+    }
+    const contributors = [...contributorMap.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5);
+
+    // --- PR funnel (all time) ---
+    const allPrs = prs ?? [];
+    const prFunnel = {
+      open: allPrs.filter((p) => p.state === "open").length,
+      merged: allPrs.filter((p) => p.state === "merged").length,
+      closed: allPrs.filter((p) => p.state === "closed").length,
+      total: allPrs.length,
+    };
+
+    // --- per-repo health cards ---
+    const healthCards = (projects ?? []).map((project) => {
+      const ins = projectInsights.get(project._id);
+      return {
+        id: project._id,
+        name: `${project.owner}/${project.name}`,
+        score: ins?.healthScore ?? 0,
+        label: ins?.healthLabel ?? "—",
+        delayLabel: ins?.delayLabel ?? "—",
+        delayRisk: ins?.delayRisk ?? "on_pace" as const,
+      };
+    });
+
+    return {
+      weekly,
+      stats7d,
+      prevStats7d,
+      recentEvents,
+      featured,
+      contributors,
+      prFunnel,
+      healthCards,
+    };
+  }, [commits, prs, projects, summaries, repoName, projectInsights]);
 
   const loading = projects === undefined || commits === undefined || prs === undefined || summaries === undefined;
 
@@ -236,6 +312,72 @@ export default function Dashboard() {
         </div>
       )}
 
+      {/* Health overview */}
+      {healthCards.length > 0 && (
+        <div className="mt-8">
+          <SectionTitle
+            label="Health overview"
+            title="Project scores at a glance"
+          />
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {healthCards.map((card) => {
+              const tone =
+                card.score >= 75
+                  ? "bg-primary"
+                  : card.score >= 55
+                    ? "bg-chart-2"
+                    : "bg-chart-4";
+              return (
+                <Link
+                  key={card.id}
+                  to={`/dashboard/projects/${card.id}`}
+                  className="group flex items-center gap-4 border-2 border-foreground/15 bg-card px-4 py-3 shadow-hard-sm transition-colors hover:border-foreground/40"
+                >
+                  <div className="flex flex-col items-center gap-0.5">
+                    <span
+                      className="font-mono text-2xl font-bold tabular-nums leading-none"
+                      style={{
+                        color: card.score >= 75
+                          ? "var(--primary)"
+                          : card.score >= 55
+                            ? "var(--chart-2)"
+                            : "var(--chart-4)",
+                      }}
+                    >
+                      {card.score}
+                    </span>
+                    <span className="font-mono text-[9px] text-muted-foreground">
+                      /100
+                    </span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-mono text-xs font-bold">
+                      {card.name}
+                    </p>
+                    <div className="mt-1 h-1.5 w-full bg-foreground/10">
+                      <div
+                        className={cn("h-full transition-all", tone)}
+                        style={{ width: `${card.score}%` }}
+                      />
+                    </div>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <span className="font-mono text-[10px] font-medium text-muted-foreground">
+                        {card.label}
+                      </span>
+                      <span className="text-foreground/30">·</span>
+                      <span className="font-mono text-[10px] text-muted-foreground">
+                        {card.delayLabel}
+                      </span>
+                    </div>
+                  </div>
+                  <ArrowRight className="size-3.5 shrink-0 text-primary opacity-0 transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100" />
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Featured weekly digest */}
       {featured && (
         <div className="mt-8">
@@ -257,22 +399,26 @@ export default function Dashboard() {
             label="Commits"
             value={formatNumber(stats7d.commits)}
             note={stats7d.commits > 0 ? "across all repositories" : "quiet week"}
+            delta={stats7d.commits - prevStats7d.commits}
           />
           <StatBlock
             label="PRs merged"
             value={formatNumber(stats7d.prsMerged)}
             note="pull requests landed"
+            delta={stats7d.prsMerged - prevStats7d.prsMerged}
           />
           <StatBlock
             label="Active days"
             value={formatNumber(stats7d.activeDays)}
             note="of the last 7"
+            delta={stats7d.activeDays - prevStats7d.activeDays}
           />
           <StatBlock
             label="Lines changed"
             value={`${stats7d.lines >= 0 ? "+" : ""}${formatNumber(stats7d.lines)}`}
             note="net additions minus deletions"
             accent
+            delta={stats7d.lines - prevStats7d.lines}
           />
         </div>
       </div>
@@ -305,6 +451,137 @@ export default function Dashboard() {
         </div>
         <div className="px-4 py-4 sm:px-5">
           <CommitChart data={weekly} series={projectSeries} />
+        </div>
+      </div>
+
+      {/* PR funnel + contributor spotlight side-by-side */}
+      <div className="mt-8 grid gap-5 lg:grid-cols-2">
+        {/* PR funnel */}
+        <div className="border-2 border-foreground/15 bg-card shadow-hard-sm">
+          <div className="flex items-center justify-between border-b-2 border-foreground/15 bg-muted/60 px-5 py-3">
+            <div>
+              <h3 className="text-sm font-bold tracking-tight">
+                PR pipeline
+              </h3>
+              <p className="font-mono text-[11px] text-muted-foreground">
+                all pull requests · all repositories
+              </p>
+            </div>
+            <GitMerge className="size-4 text-muted-foreground" />
+          </div>
+          <div className="px-5 py-4">
+            {prFunnel.total === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No pull requests yet.
+              </p>
+            ) : (
+              <>
+                {/* Stacked bar */}
+                <div className="flex h-4 w-full overflow-hidden border border-foreground/20">
+                  {prFunnel.merged > 0 && (
+                    <div
+                      className="bg-primary"
+                      style={{
+                        width: `${(prFunnel.merged / prFunnel.total) * 100}%`,
+                      }}
+                    />
+                  )}
+                  {prFunnel.open > 0 && (
+                    <div
+                      className="bg-chart-2"
+                      style={{
+                        width: `${(prFunnel.open / prFunnel.total) * 100}%`,
+                      }}
+                    />
+                  )}
+                  {prFunnel.closed > 0 && (
+                    <div
+                      className="bg-foreground/20"
+                      style={{
+                        width: `${(prFunnel.closed / prFunnel.total) * 100}%`,
+                      }}
+                    />
+                  )}
+                </div>
+                {/* Legend */}
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+                    <span className="inline-block size-2 bg-primary" />
+                    Merged
+                    <span className="font-bold text-foreground">
+                      {prFunnel.merged}
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+                    <span className="inline-block size-2 bg-chart-2" />
+                    Open
+                    <span className="font-bold text-foreground">
+                      {prFunnel.open}
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+                    <span className="inline-block size-2 bg-foreground/20" />
+                    Closed
+                    <span className="font-bold text-foreground">
+                      {prFunnel.closed}
+                    </span>
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Contributor spotlight */}
+        <div className="border-2 border-foreground/15 bg-card shadow-hard-sm">
+          <div className="flex items-center justify-between border-b-2 border-foreground/15 bg-muted/60 px-5 py-3">
+            <div>
+              <h3 className="text-sm font-bold tracking-tight">
+                Top contributors
+              </h3>
+              <p className="font-mono text-[11px] text-muted-foreground">
+                most commits · last 7 days
+              </p>
+            </div>
+            <Users className="size-4 text-muted-foreground" />
+          </div>
+          <div className="px-5 py-4">
+            {contributors.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No commits in the last 7 days.
+              </p>
+            ) : (
+              <ul className="space-y-2.5">
+                {contributors.map(([name, count], i) => {
+                  const maxCount = contributors[0][1];
+                  const pct = maxCount > 0 ? (count / maxCount) * 100 : 0;
+                  return (
+                    <li key={name} className="flex items-center gap-3">
+                      <span className="flex size-7 shrink-0 items-center justify-center border border-foreground/20 bg-background font-mono text-[10px] font-bold text-muted-foreground">
+                        {i + 1}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline justify-between">
+                          <span className="truncate text-sm font-semibold">
+                            {name}
+                          </span>
+                          <span className="ml-2 shrink-0 font-mono text-[11px] font-bold tabular-nums">
+                            {count}
+                          </span>
+                        </div>
+                        <div className="mt-1 h-1 w-full bg-foreground/10">
+                          <div
+                            className="h-full bg-primary transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         </div>
       </div>
 
